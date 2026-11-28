@@ -1,0 +1,25 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+jard-report-*.txt
+jard-disabled-*.txt
+detox-report-*.txt
+detox-disabled-*.txt
+.DS_Store
+tv-spec.md
+
+# AI / agent / trail tooling
+.trail/
+.claude/
+.gemini/
+AGENTS.md
+GEMINI.md
+opencode.json
