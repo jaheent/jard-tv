@@ -14,6 +14,7 @@ data class LaunchableApp(
 enum class NetworkStatus(val label: String) {
     WIFI("Wi-Fi"),
     ETHERNET("Ethernet"),
+    CONNECTING("Connecting…"),
     OFFLINE("Offline")
 }
 

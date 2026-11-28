@@ -87,7 +87,11 @@ fun TopUtilityBar(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            if (networkStatus == NetworkStatus.OFFLINE) Color(0xFFF87171) else theme.accent
+                            when (networkStatus) {
+                                NetworkStatus.OFFLINE -> Color(0xFFF87171)
+                                NetworkStatus.CONNECTING -> Color(0xFFFBBF24)
+                                else -> theme.accent
+                            }
                         )
                 )
                 Text(

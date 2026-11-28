@@ -2,9 +2,23 @@
 
 ## [Unreleased]
 
+## V1.2.0
+
 ### Added
 
 - Apache 2.0 license.
+- Connecting status indicator with live network updates alongside Wi-Fi, Ethernet, and Offline.
+- Longer cold-boot emblem showcase before landing on home screen.
+- Smooth app-falls-in and home-lands-in transition when returning from opened apps.
+- Two-row horizontal scrolling app dock on home screen with bottom Apps button.
+
+### Fixed
+
+- Settings and update screens now read actual installed app version dynamically instead of hardcoded version.
+
+&nbsp;
+
+SHA256 : `cff8badcd35b8b20b70a03cdf3e105ec1c0c4920f49ef1efd66630f32d52b6b8`
 
 ## V1.1.0
 

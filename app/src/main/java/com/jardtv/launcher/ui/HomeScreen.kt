@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -58,8 +61,10 @@ fun HomeScreen(
     theme: AmbientTheme,
     backgroundMotion: BackgroundMotion,
     adBlockEnabled: Boolean,
+    installedVersion: String,
     isForeground: Boolean,
     homeVisitTick: Int,
+    isColdBoot: Boolean,
     iconCache: IconCache,
     pendingUpdate: UpdateInfo?,
     updateProgress: Int?,
@@ -108,33 +113,54 @@ fun HomeScreen(
         showAllApps = false
     }
 
-    val dockPackageSet = remember(snapshot.dockApps) {
-        snapshot.dockApps.map { it.packageName }.toSet()
-    }
+    // Separate frame-driven transitions (immune to TV animator_duration_scale = 0.0):
+    // Cold boot: 1.6s Emblem + Hero showcase -> Home lands in
+    // App -> Home: 420ms App falls in (receding scrim) while Home lands in
+    val totalDurationMs = if (isColdBoot) 1600f else 420f
+    var entranceElapsedMs by remember { mutableFloatStateOf(totalDurationMs) }
 
-    // Frame-driven Splash Reveal (~560ms) immune to TV animator_duration_scale = 0.0
-    var entranceElapsedMs by remember { mutableFloatStateOf(560f) }
-    LaunchedEffect(homeVisitTick) {
+    LaunchedEffect(homeVisitTick, isColdBoot) {
         if (homeVisitTick <= 0) return@LaunchedEffect
+        val duration = if (isColdBoot) 1600f else 420f
         entranceElapsedMs = 0f
         var startMs = 0L
-        while (entranceElapsedMs < 560f) {
+        while (entranceElapsedMs < duration) {
             withFrameMillis { now ->
                 if (startMs == 0L) startMs = now
-                entranceElapsedMs = (now - startMs).toFloat().coerceAtMost(560f)
+                entranceElapsedMs = (now - startMs).toFloat().coerceAtMost(duration)
             }
         }
     }
 
-    val splashAlpha = when {
-        entranceElapsedMs < 220f -> (entranceElapsedMs / 220f).coerceIn(0f, 1f)
-        entranceElapsedMs < 380f -> 1f
-        entranceElapsedMs < 480f -> (1f - (entranceElapsedMs - 380f) / 100f).coerceIn(0f, 1f)
-        else -> 0f
+    fun easeOutCubic(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        val inv = 1f - c
+        return 1f - inv * inv * inv
     }
-    val splashScale = 0.90f + 0.10f * (entranceElapsedMs / 260f).coerceIn(0f, 1f)
-    val contentProgress = ((entranceElapsedMs - 340f) / 220f).coerceIn(0f, 1f)
-    val contentAlpha = 1f - (1f - contentProgress) * (1f - contentProgress) * (1f - contentProgress)
+
+    val bootAlpha = if (isColdBoot) {
+        val inP = easeOutCubic(entranceElapsedMs / 420f)
+        val outP = if (entranceElapsedMs > 1200f) (1f - (entranceElapsedMs - 1200f) / 400f).coerceIn(0f, 1f) else 1f
+        minOf(inP, outP)
+    } else 0f
+    val bootScale = 0.90f + 0.10f * easeOutCubic(entranceElapsedMs / 420f)
+
+    val returnProgress = if (!isColdBoot) easeOutCubic(entranceElapsedMs / 420f) else 1f
+    val appFallAlpha = if (!isColdBoot && entranceElapsedMs < 420f) (1f - returnProgress) * 0.55f else 0f
+    val appFallScale = 1.02f - 0.22f * returnProgress
+    val appFallOffsetY = 18f * returnProgress
+
+    val homeAlpha = if (isColdBoot) {
+        if (entranceElapsedMs > 1250f) easeOutCubic((entranceElapsedMs - 1250f) / 350f) else 0f
+    } else {
+        returnProgress
+    }
+    val homeScale = if (isColdBoot) {
+        1.04f - 0.04f * homeAlpha
+    } else {
+        1.08f - 0.08f * returnProgress
+    }
+    val homeOffsetY = if (isColdBoot) 0f else -12f * (1f - returnProgress)
 
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackdrop(
@@ -148,8 +174,10 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = contentAlpha
-                    translationY = (1f - contentAlpha) * 18f
+                    alpha = homeAlpha
+                    scaleX = homeScale
+                    scaleY = homeScale
+                    translationY = homeOffsetY
                 }
                 .padding(horizontal = 36.dp, vertical = 22.dp)
         ) {
@@ -162,10 +190,10 @@ fun HomeScreen(
                 onOpenLauncherSettings = { showThemeOverlay = true }
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             if (!showAllApps) {
-                // Centered 2x3 Dock Grid matching sketch
+                // Nx2 Horizontal Scrolling Dock
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -179,12 +207,14 @@ fun HomeScreen(
                             color = Color(0xFF94A3B8)
                         )
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier.widthIn(max = 690.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        LazyHorizontalGrid(
+                            rows = GridCells.Fixed(2),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(294.dp),
+                            contentPadding = PaddingValues(horizontal = 42.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             itemsIndexed(
                                 items = snapshot.dockApps,
@@ -194,14 +224,14 @@ fun HomeScreen(
                                     app = app,
                                     theme = theme,
                                     iconCache = iconCache,
-                                    cardWidth = 196.dp,
-                                    cardHeight = 106.dp,
+                                    cardWidth = 220.dp,
+                                    cardHeight = 104.dp,
                                     onClick = { onLaunchApp(app) },
                                     onMenuAction = { actionTargetApp = app },
                                     onFocused = {
                                         focusedApp = app
-                                        val col = index % 3
-                                        focusedFraction = 0.22f + col * 0.28f
+                                        val col = index / 2
+                                        focusedFraction = (0.20f + (col % 3) * 0.30f).coerceIn(0.15f, 0.85f)
                                     },
                                     modifier = if (index == 0) {
                                         Modifier.focusRequester(firstDockFocus)
@@ -214,7 +244,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Bottom center: subtle hint + [Apps] pill
+                // Bottom center: [Apps] pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -284,6 +314,56 @@ fun HomeScreen(
             }
         }
 
+        // Receding "app falls in" layer on App -> Home return
+        if (appFallAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 72.dp, vertical = 48.dp)
+                    .graphicsLayer {
+                        alpha = appFallAlpha
+                        scaleX = appFallScale
+                        scaleY = appFallScale
+                        translationY = appFallOffsetY
+                    }
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF0E1624))
+            )
+        }
+
+        // 1.6s Cold Boot Emblem + Hero Showcase
+        if (bootAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(theme.bgBottom.copy(alpha = bootAlpha))
+                    .graphicsLayer {
+                        alpha = bootAlpha
+                        scaleX = bootScale
+                        scaleY = bootScale
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    JardEmblemIcon(accent = theme.accent, sizeDp = 68.dp)
+                    Text(
+                        text = "JardTV",
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF8FAFC)
+                    )
+                    Text(
+                        text = "Clean TV  •  Zero Ads",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = theme.accent
+                    )
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = actionTargetApp != null,
             enter = fadeIn(),
@@ -337,6 +417,7 @@ fun HomeScreen(
                 currentTheme = theme,
                 currentMotion = backgroundMotion,
                 adBlockEnabled = adBlockEnabled,
+                installedVersion = installedVersion,
                 hiddenApps = snapshot.hiddenApps,
                 deviceStats = snapshot.deviceStats,
                 updateStatusText = updateStatusText,
@@ -378,37 +459,12 @@ fun HomeScreen(
             if (info != null) {
                 UpdateAvailableOverlay(
                     info = info,
+                    installedVersion = installedVersion,
                     theme = theme,
                     downloadProgress = updateProgress,
                     onInstallNow = { onInstallUpdate(info) },
                     onLater = { onDismissUpdate(info) }
                 )
-            }
-        }
-
-        if (splashAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = splashAlpha
-                        scaleX = splashScale
-                        scaleY = splashScale
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    JardEmblemIcon(accent = theme.accent, sizeDp = 58.dp)
-                    Text(
-                        text = "JardTV",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF1F5F9)
-                    )
-                }
             }
         }
     }

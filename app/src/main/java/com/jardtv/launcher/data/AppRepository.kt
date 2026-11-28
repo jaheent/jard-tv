@@ -191,14 +191,24 @@ class AppRepository(
         const val ADBLOCK_DNS_HOST = "dns.adguard-dns.com"
     }
 
-    private fun readNetworkStatus(): NetworkStatus {
+    fun getInstalledVersionName(): String {
+        return runCatching {
+            pm.getPackageInfo(context.packageName, 0).versionName?.trim().orEmpty()
+        }.getOrDefault("").ifEmpty { UpdateConfig.CURRENT_VERSION }
+    }
+
+    fun readNetworkStatus(): NetworkStatus {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return NetworkStatus.OFFLINE
         val network = cm.activeNetwork ?: return NetworkStatus.OFFLINE
-        val caps = cm.getNetworkCapabilities(network) ?: return NetworkStatus.OFFLINE
+        val caps = cm.getNetworkCapabilities(network) ?: return NetworkStatus.CONNECTING
+        val isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         return when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkStatus.ETHERNET
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkStatus.WIFI
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ->
+                if (isValidated) NetworkStatus.ETHERNET else NetworkStatus.CONNECTING
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ->
+                if (isValidated) NetworkStatus.WIFI else NetworkStatus.CONNECTING
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> NetworkStatus.CONNECTING
             else -> NetworkStatus.OFFLINE
         }
     }

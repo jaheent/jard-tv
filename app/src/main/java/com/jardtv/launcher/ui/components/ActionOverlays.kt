@@ -136,6 +136,7 @@ fun LauncherSettingsOverlay(
     currentTheme: AmbientTheme,
     currentMotion: BackgroundMotion,
     adBlockEnabled: Boolean,
+    installedVersion: String,
     hiddenApps: List<LaunchableApp>,
     deviceStats: DeviceStats,
     updateStatusText: String,
@@ -241,7 +242,7 @@ fun LauncherSettingsOverlay(
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Launcher Updates (v${UpdateConfig.CURRENT_VERSION})",
+                        text = "Launcher Updates (v$installedVersion)",
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFFCBD5E1)
                     )
@@ -357,6 +358,7 @@ fun RestoreUninstallOverlay(
 @Composable
 fun UpdateAvailableOverlay(
     info: UpdateInfo,
+    installedVersion: String,
     theme: AmbientTheme,
     downloadProgress: Int?,
     onInstallNow: () -> Unit,
@@ -383,7 +385,7 @@ fun UpdateAvailableOverlay(
                 color = Color(0xFFF8FAFC)
             )
             Text(
-                text = "Current: v${UpdateConfig.CURRENT_VERSION}   •   New: v${info.version}",
+                text = "Current: v$installedVersion   •   New: v${info.version}",
                 style = MaterialTheme.typography.labelMedium,
                 color = theme.accent
             )

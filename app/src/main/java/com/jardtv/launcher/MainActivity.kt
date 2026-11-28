@@ -5,6 +5,9 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -50,13 +53,21 @@ class MainActivity : ComponentActivity() {
     private var activeTheme by mutableStateOf(AmbientThemes.Obsidian)
     private var activeMotion by mutableStateOf(BackgroundMotion.GLOW_DRIFT)
     private var adBlockEnabled by mutableStateOf(true)
+    private var installedVersion by mutableStateOf(UpdateConfig.CURRENT_VERSION)
     private var isForeground by mutableStateOf(true)
     private var homeVisitTick by mutableIntStateOf(0)
+    private var isColdBoot by mutableStateOf(true)
     private var pendingUpdate by mutableStateOf<UpdateInfo?>(null)
     private var updateProgress by mutableStateOf<Int?>(null)
     private var updateStatusText by mutableStateOf(
         if (UpdateConfig.isConfigured()) "Ready" else "Set GitHub repo first"
     )
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = updateNetworkStatus()
+        override fun onLost(network: Network) = updateNetworkStatus()
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = updateNetworkStatus()
+    }
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -74,7 +85,8 @@ class MainActivity : ComponentActivity() {
         prefs = LauncherPrefs(this)
         repository = AppRepository(this, prefs)
         iconCache = IconCache(this)
-        updateChecker = UpdateChecker(this, prefs)
+        installedVersion = repository.getInstalledVersionName()
+        updateChecker = UpdateChecker(this, prefs, currentVersion = installedVersion)
         updateChecker.cleanupOldApks()
 
         activeTheme = AmbientThemes.byId(prefs.getThemeId())
@@ -89,8 +101,10 @@ class MainActivity : ComponentActivity() {
                     theme = activeTheme,
                     backgroundMotion = activeMotion,
                     adBlockEnabled = adBlockEnabled,
+                    installedVersion = installedVersion,
                     isForeground = isForeground,
                     homeVisitTick = homeVisitTick,
+                    isColdBoot = isColdBoot,
                     iconCache = iconCache,
                     pendingUpdate = pendingUpdate,
                     updateProgress = updateProgress,
@@ -184,12 +198,15 @@ class MainActivity : ComponentActivity() {
             addDataScheme("package")
         }
         registerReceiver(packageReceiver, filter)
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching { cm?.registerDefaultNetworkCallback(networkCallback) }
         refreshApps()
     }
 
     override fun onResume() {
         super.onResume()
         isForeground = true
+        isColdBoot = (homeVisitTick == 0)
         homeVisitTick++
     }
 
@@ -201,6 +218,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         runCatching { unregisterReceiver(packageReceiver) }
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching { cm?.unregisterNetworkCallback(networkCallback) }
+    }
+
+    private fun updateNetworkStatus() {
+        runOnUiThread {
+            snapshot = snapshot.copy(networkStatus = repository.readNetworkStatus())
+        }
     }
 
     override fun onTrimMemory(level: Int) {
