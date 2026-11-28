@@ -20,7 +20,6 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptDir
-$CatalogFile = Join-Path $ScriptDir "app-catalog.tsv"
 $LauncherPkg = "com.jardtv.launcher"
 $LauncherActivity = "$LauncherPkg/.MainActivity"
 
@@ -174,11 +173,67 @@ function Get-TvProfile($adb, $serial) {
 }
 
 function Load-Catalog {
-    if (-not (Test-Path $CatalogFile)) {
-        throw "Missing offline catalog file: $CatalogFile"
-    }
+    $raw = @'
+com.google.android.apps.tv.launcherx	Google TV Home (Stock)	STOCK_HOME	1	Removes stock feed & ~198 MB RAM
+com.google.android.tvlauncher	Android TV Home (Stock)	STOCK_HOME	1	Stock Android TV launcher
+com.mitv.tvhome	Xiaomi PatchWall Launcher	STOCK_HOME	1	OEM stock launcher
+com.tcl.launcher	TCL TV Launcher	STOCK_HOME	1	OEM stock launcher
+com.hisense.tv.launcher	Hisense VIDAA/TV Launcher	STOCK_HOME	1	OEM stock launcher
+com.sony.dtv.homelauncher	Sony Bravia Home Launcher	STOCK_HOME	1	OEM stock launcher
+com.detoxtv.launcher	DetoxTV (Previous Build)	STOCK_HOME	1	Earlier JardTV package ID
+site.navatv.launcher	NavaTV Launcher (Previous)	STOCK_HOME	1	Old third-party launcher
+com.ansub.tvhome	Ansub TV Home (Previous)	STOCK_HOME	1	Old third-party launcher
+com.google.android.tvrecommendations	Google TV Recommendations	AD_TELEMETRY	1	Removes home ad feeds
+com.android.adservices.api	Android AdServices API	AD_TELEMETRY	1	Ad targeting service
+com.android.ondevicepersonalization.services	On-Device Ad Personalization	AD_TELEMETRY	1	Ad profiling service
+com.android.federatedcompute.services	Federated Compute Telemetry	AD_TELEMETRY	1	Background ML telemetry
+com.google.android.feedback	Google Feedback Agent	AD_TELEMETRY	1	Crash & feedback uploader
+com.google.android.partnersetup	Google Partner Setup	AD_TELEMETRY	1	OEM promo setup helper
+com.google.android.tungsten.setupwraith	Google TV Setup Wraith	AD_TELEMETRY	1	Post-setup promo wizard
+tv.anoki.acr.anokiacroptin	Anoki ACR Tracking	AD_TELEMETRY	1	Automatic content recognition
+com.realtek.service.agent	Realtek Service Agent	AD_TELEMETRY	1	OEM telemetry agent
+com.realtek.leanbacklauncher.partnercustomizer	Realtek Launcher Customizer	AD_TELEMETRY	1	Stock launcher promo hook
+com.realtek.retailmode	Realtek Retail Demo Mode	AD_TELEMETRY	1	Store demo service
+com.google.android.backdrop	Google Ambient Screensaver	GOOGLE_BLOAT	1	Background slideshow service
+com.google.android.apps.tv.dreamx	Google TV Dream Ambient	GOOGLE_BLOAT	1	Ambient screen daemon
+com.android.dreams.basic	Basic Daydream Screensaver	GOOGLE_BLOAT	1	Unused screensaver
+com.google.android.videos	Google Play Movies & TV	GOOGLE_BLOAT	1	Legacy store bloat
+com.google.android.youtube.tvmusic	YouTube Music (Preinstall)	GOOGLE_BLOAT	1	Unused music stub
+com.google.android.play.games	Google Play Games	GOOGLE_BLOAT	1	Unused gaming service
+com.google.android.marvin.talkback	Android Accessibility TalkBack	GOOGLE_BLOAT	1	Unused screen reader
+com.android.healthconnect.controller	Health Connect Controller	GOOGLE_BLOAT	1	Phone-only health service
+com.android.health.connect.backuprestore	Health Connect Backup	GOOGLE_BLOAT	1	Phone-only backup service
+com.android.wallpaperbackup	Wallpaper Backup Service	GOOGLE_BLOAT	1	Unused on Android TV
+com.android.sharedstoragebackup	Shared Storage Backup	GOOGLE_BLOAT	1	Unused backup agent
+com.android.cts.ctsshim	Android CTS Shim	GOOGLE_BLOAT	1	Compatibility test stub
+com.android.cts.priv.ctsshim	Android CTS Priv Shim	GOOGLE_BLOAT	1	Compatibility test stub
+com.android.sdksandbox	Android SDK Sandbox	GOOGLE_BLOAT	1	Ad/SDK sandbox process
+com.android.rkpdapp	Remote Key Provisioning	GOOGLE_BLOAT	1	Background provisioning agent
+com.android.managedprovisioning	Managed Provisioning	GOOGLE_BLOAT	1	Enterprise setup wizard
+com.android.companiondevicemanager	Companion Device Manager	GOOGLE_BLOAT	1	Phone pairing helper
+com.android.htmlviewer	Android HTML Viewer	GOOGLE_BLOAT	1	Legacy offline viewer
+com.android.statementservice	Intent Filter Verification	GOOGLE_BLOAT	1	App link verifier
+com.vewd.core.service	Vewd Core Service	OEM_BLOAT	1	OEM web runtime bloat
+com.google.android.tv.dfuservice	TV DFU Firmware Service	OEM_BLOAT	1	Accessory DFU helper
+com.realtek.media.notification	Realtek Media Notification	OEM_BLOAT	1	USB toast helper
+com.amazon.amazonvideo.livingroom	Amazon Prime Video	PREINSTALL	0	Preinstalled streaming app
+com.netflix.ninja	Netflix	PREINSTALL	0	Preinstalled streaming app
+com.netflix.tokenmanager	Netflix Token Manager	PREINSTALL	0	Netflix preinstall helper
+com.google.android.youtube.tv	YouTube for TV	PREINSTALL	0	Preinstalled streaming app
+com.rtk.mediabrowser	Realtek Media Player	PREINSTALL	0	OEM USB media browser
+com.realtek.menu	Realtek System Menu App	PREINSTALL	0	OEM utility icon
+com.realtek.miracast	Mirror to Display (Miracast)	PREINSTALL	0	Screen mirroring app
+com.google.android.katniss	Google Assistant (Voice)	OPTIONAL	0	Saves ~55 MB RAM (disables mic)
+com.google.android.apps.mediashell	Chromecast Built-In	OPTIONAL	0	Saves ~52 MB RAM (disables cast)
+com.google.android.tts	Google Text-to-Speech	OPTIONAL	0	Speech synthesis engine
+in.startv.hotstar	JioHotstar	USER	0	Installed streaming app
+com.sonyliv	SonyLIV	USER	0	Installed streaming app
+com.graymatrix.did	Zee5	USER	0	Installed streaming app
+com.mxtech.videoplayer.television	MX Player TV	USER	0	Installed video player
+org.videolan.vlc	VLC Media Player	USER	0	Installed media player
+'@
     $map = @{}
-    foreach ($line in Get-Content $CatalogFile) {
+    foreach ($line in ($raw -split "`r?`n")) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith("#")) { continue }
         $parts = $line -split "`t"
         if ($parts.Count -lt 5) { continue }
@@ -284,7 +339,7 @@ function Show-InteractiveChecklist($adb, $serial, $catalog, $profile) {
             })
         } elseif ($profile.DiscoveredHomes.Contains($pkg)) {
             $curated.Add([PSCustomObject]@{
-                Package = $pkg; Name = (Humanize-Package $pkg $catalog); Group = "OLD_LAUNCHER";
+                Package = $pkg; Name = (Humanize-Package $pkg $catalog); Group = "STOCK_HOME";
                 Note = "${ramPrefix}Detected HOME launcher"; Checked = $true; Default = $true;
                 IsUser = $userSet.Contains($pkg); RamMb = $ramMb
             })
@@ -307,50 +362,57 @@ function Show-InteractiveChecklist($adb, $serial, $catalog, $profile) {
         ($curated | Sort-Object @{Expression = "Checked"; Descending = $true}, @{Expression = "RamMb"; Descending = $true}, @{Expression = "Name"; Descending = $false})
     )
 
+    $categories = @("ALL", "STOCK_HOME", "AD_TELEMETRY", "GOOGLE_BLOAT", "OEM_BLOAT", "PREINSTALL", "OPTIONAL", "USER")
+    $catIdx = 0
     $showAdvanced = $false
     $cursor = 0
     $scroll = 0
     $viewRows = 14
 
     while ($true) {
-        $items = @($curated)
-        if ($showAdvanced) { $items += @($advanced) }
+        $activeCat = $categories[$catIdx]
+        $items = @($curated | Where-Object { $activeCat -eq "ALL" -or $_.Group -eq $activeCat })
+        if ($showAdvanced -and $activeCat -eq "ALL") { $items += @($advanced) }
         $total = $items.Count
-        if ($total -eq 0) { return @() }
-        if ($cursor -ge $total) { $cursor = $total - 1 }
+        if ($cursor -ge $total) { $cursor = [Math]::Max(0, $total - 1) }
         if ($cursor -lt 0) { $cursor = 0 }
         if ($cursor -lt $scroll) { $scroll = $cursor }
         if ($cursor -ge $scroll + $viewRows) { $scroll = $cursor - $viewRows + 1 }
 
-        $selCount = ($items | Where-Object { $_.Checked }).Count
+        $selCount = (@($curated) + @($advanced) | Where-Object { $_.Checked }).Count
 
         Clear-Host
         $advLabel = if ($showAdvanced) { "ON" } else { "OFF" }
         Write-Host "=============================================================================" -ForegroundColor Cyan
         Write-Host ("  JardTV Dynamic Checklist - {0} {1} (SDK {2} | {3} MiB | {4})" -f $profile.Manufacturer, $profile.Model, $profile.Sdk, $profile.MemTotalMb, $profile.PresetLabel)
-        Write-Host ("  Selected: {0}  |  /data free: {1} MB  |  Manual Override: {2}" -f $selCount, $profile.DataFreeMb, $advLabel) -ForegroundColor Cyan
+        Write-Host ("  Selected: {0}  |  Filter: {1}  |  /data free: {2} MB  |  Override: {3}" -f $selCount, $activeCat, $profile.DataFreeMb, $advLabel) -ForegroundColor Cyan
         Write-Host "=============================================================================" -ForegroundColor Cyan
-        Write-Host ("  [Up/Down] Move   [Space] Toggle   [A] Manual Override ({0} sys)" -f $advanced.Count)
-        Write-Host "  [R] Reset Safe Preset   [Enter] Continue   [Q] Cancel"
+        Write-Host ("  [Up/Down] Move   [Space] Toggle   [C] Category Filter   [A] Override ({0} sys)" -f $advanced.Count)
+        Write-Host "  [R] Reset Preset [Enter] Continue [Q] Cancel"
         Write-Host "-----------------------------------------------------------------------------"
 
         $end = [Math]::Min($scroll + $viewRows, $total)
-        for ($i = $scroll; $i -lt $end; $i++) {
-            $it = $items[$i]
-            $mark = if ($it.Checked) { "[x]" } else { "[ ]" }
-            $ptr = if ($i -eq $cursor) { "> " } else { "  " }
-            $nameCut = if ($it.Name.Length -gt 32) { $it.Name.Substring(0, 32) } else { $it.Name }
-            $line = "{0}{1} [{2,-12}] {3,-32}  {4}" -f $ptr, $mark, $it.Group, $nameCut, $it.Note
-            if ($i -eq $cursor) {
-                Write-Host $line -ForegroundColor Black -BackgroundColor Cyan
-            } elseif ($it.Checked) {
-                Write-Host $line -ForegroundColor Yellow
-            } else {
-                Write-Host $line
+        if ($total -eq 0) {
+            Write-Host "  (No installed apps in category $activeCat - press [C] to switch filter)"
+        } else {
+            for ($i = $scroll; $i -lt $end; $i++) {
+                $it = $items[$i]
+                $mark = if ($it.Checked) { "[x]" } else { "[ ]" }
+                $ptr = if ($i -eq $cursor) { "> " } else { "  " }
+                $nameCut = if ($it.Name.Length -gt 32) { $it.Name.Substring(0, 32) } else { $it.Name }
+                $line = "{0}{1} [{2,-12}] {3,-32}  {4}" -f $ptr, $mark, $it.Group, $nameCut, $it.Note
+                if ($i -eq $cursor) {
+                    Write-Host $line -ForegroundColor Black -BackgroundColor Cyan
+                } elseif ($it.Checked) {
+                    Write-Host $line -ForegroundColor Yellow
+                } else {
+                    Write-Host $line
+                }
             }
         }
         Write-Host "-----------------------------------------------------------------------------"
-        Write-Host ("  Showing {0}-{1} of {2} (Protected OS apps & Play Store are locked safe)" -f ($scroll + 1), $end, $total)
+        $startDisp = if ($total -gt 0) { $scroll + 1 } else { 0 }
+        Write-Host ("  Showing {0}-{1} of {2} (Play Store, GMS, Settings, HDMI Inputs locked safe)" -f $startDisp, $end, $total)
 
         $key = [Console]::ReadKey($true)
         switch ($key.Key) {
@@ -358,7 +420,8 @@ function Show-InteractiveChecklist($adb, $serial, $catalog, $profile) {
             "DownArrow" { $cursor++ }
             "K"         { $cursor-- }
             "J"         { $cursor++ }
-            "Spacebar"  { $items[$cursor].Checked = -not $items[$cursor].Checked }
+            "Spacebar"  { if ($total -gt 0) { $items[$cursor].Checked = -not $items[$cursor].Checked } }
+            "C"         { $catIdx = ($catIdx + 1) % $categories.Count; $cursor = 0; $scroll = 0 }
             "A"         { $showAdvanced = -not $showAdvanced }
             "R"         {
                 foreach ($x in $curated) { $x.Checked = $x.Default }
@@ -366,7 +429,7 @@ function Show-InteractiveChecklist($adb, $serial, $catalog, $profile) {
             }
             "Q"         { return $null }
             "Escape"    { return $null }
-            "Enter"     { return @($items | Where-Object { $_.Checked }) }
+            "Enter"     { return @((@($curated) + @($advanced)) | Where-Object { $_.Checked }) }
         }
     }
 }
@@ -377,6 +440,9 @@ function Invoke-ApplySelected($adb, $serial, $apk, $selected, $profile) {
     if (-not [string]::IsNullOrWhiteSpace($apk) -and (Test-Path $apk)) {
         Write-Host "[jard-tv] Installing $apk..." -ForegroundColor Green
         & $adb -s $serial install -r $apk
+        & $adb -s $serial shell "pm grant $LauncherPkg android.permission.WRITE_SECURE_SETTINGS" 2>$null | Out-Null
+        & $adb -s $serial shell "settings put global private_dns_mode hostname" 2>$null | Out-Null
+        & $adb -s $serial shell "settings put global private_dns_specifier dns.adguard-dns.com" 2>$null | Out-Null
         Write-Host "[jard-tv] Assigning HOME launcher to $LauncherPkg (SDK $($profile.Sdk))..."
         Set-HomeLauncher $adb $serial $profile.Sdk
         Write-Host "[jard-tv] Launching JardTV..."
@@ -393,7 +459,7 @@ function Invoke-ApplySelected($adb, $serial, $apk, $selected, $profile) {
         $pkg = $item.Package
         if ($pkg -match $ProtectedRegex) { continue }
         if ($item.IsUser) {
-            if ($item.Group -eq "OLD_LAUNCHER" -and $holders -notlike "*$LauncherPkg*") {
+            if ($item.Group -eq "STOCK_HOME" -and $holders -notlike "*$LauncherPkg*") {
                 Write-Host "[jard-tv] SKIP old launcher $pkg (JardTV not active HOME)." -ForegroundColor Yellow
                 continue
             }
@@ -439,6 +505,7 @@ function Invoke-Restore($adb, $serial, [bool]$restoreGoogle, [bool]$uninstallSel
             & $adb -s $serial shell "cmd package set-home-activity com.google.android.apps.tv.launcherx/.home.HomeActivity" 2>$null | Out-Null
         }
     }
+    & $adb -s $serial shell "settings put global private_dns_mode opportunistic" 2>$null | Out-Null
     if ($uninstallSelf) {
         Write-Host "[jard-tv] Uninstalling $LauncherPkg..."
         & $adb -s $serial uninstall $LauncherPkg 2>$null | Out-Null
@@ -449,12 +516,35 @@ function Invoke-Restore($adb, $serial, [bool]$restoreGoogle, [bool]$uninstallSel
     Show-Metrics $adb $serial "After Restore"
 }
 
+function Invoke-Upgrade($adb, $serial, $apk, $profile) {
+    if ([string]::IsNullOrWhiteSpace($apk) -or -not (Test-Path $apk)) {
+        $apk = Find-LocalApk $profile.AbiList
+    }
+    if ([string]::IsNullOrWhiteSpace($apk) -or -not (Test-Path $apk)) {
+        $apk = Read-Host "Enter path to JardTV APK beside script"
+    }
+    if ([string]::IsNullOrWhiteSpace($apk) -or -not (Test-Path $apk)) {
+        throw "APK not found."
+    }
+    Write-Host "[jard-tv] Upgrading $LauncherPkg from $apk (keeps Dock, themes, and detox settings)..." -ForegroundColor Green
+    & $adb -s $serial install -r $apk
+    Set-HomeLauncher $adb $serial $profile.Sdk
+    & $adb -s $serial shell "am start -W -n $LauncherActivity"
+    Write-Host "[jard-tv] Upgrade complete!" -ForegroundColor Green
+}
+
 switch ($Subcommand.ToLower()) {
     "catalog-check" {
         $cat = Load-Catalog
         $bad = @($cat.Keys | Where-Object { $_ -match $ProtectedRegex })
         if ($bad.Count -gt 0) { throw "Protected packages found in catalog: $($bad -join ', ')" }
         Write-Host "[jard-tv] Catalog OK: $($cat.Count) entries validated."
+    }
+    "upgrade" {
+        $adb = Require-Adb
+        $serial = if ($Target) { $Target } else { Connect-TvGuided $adb }
+        $profile = Get-TvProfile $adb $serial
+        Invoke-Upgrade $adb $serial $ApkPath $profile
     }
     "restore" {
         $adb = Require-Adb
@@ -469,8 +559,9 @@ switch ($Subcommand.ToLower()) {
         Write-Host "  JardTV - Offline Android TV Detox & Launcher Wizard (Windows)"
         Write-Host "====================================================================" -ForegroundColor Cyan
         Write-Host "  1) Start Guided Detox Tour (ADB Connect -> App Checklist -> Install)"
-        Write-Host "  2) Undo / Restore Previously Disabled TV Packages"
-        Write-Host "  3) Quit"
+        Write-Host "  2) Upgrade JardTV Only (Sideload Local Side-by-Side APK)"
+        Write-Host "  3) Undo / Restore Previously Disabled TV Packages"
+        Write-Host "  4) Quit"
         Write-Host ""
         $choice = Read-Host "Choose an option [1]"
         if ([string]::IsNullOrWhiteSpace($choice)) { $choice = "1" }
@@ -503,6 +594,10 @@ switch ($Subcommand.ToLower()) {
                 Write-Host "[jard-tv] Aborted. No changes made."
             }
         } elseif ($choice -eq "2") {
+            $serial = Connect-TvGuided $adb
+            $profile = Get-TvProfile $adb $serial
+            Invoke-Upgrade $adb $serial $ApkPath $profile
+        } elseif ($choice -eq "3") {
             $serial = Connect-TvGuided $adb
             $rg = Read-Host "Also restore Google TV Home as default launcher? [Y/n]"
             $uj = Read-Host "Also uninstall JardTV ($LauncherPkg)? [y/N]"

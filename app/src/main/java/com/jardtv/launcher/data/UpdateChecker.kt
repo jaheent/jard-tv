@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateConfig {
-    const val CURRENT_VERSION = "1.0.0"
+    const val CURRENT_VERSION = "1.1.0"
     // Set to "<github-user>/<repo>" once published to GitHub Releases.
     const val GITHUB_REPO = "jaheent/jard-tv"
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
@@ -153,6 +153,9 @@ class UpdateChecker(
             }
             try {
                 val code = conn.responseCode
+                if (code == 404) {
+                    return@withContext UpdateCheckResult.UpToDate
+                }
                 if (code !in 200..299) {
                     return@withContext UpdateCheckResult.Error("GitHub API HTTP $code")
                 }

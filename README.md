@@ -1,14 +1,18 @@
 &nbsp;
 
-<p align="center">
-  <img src="assets/emblem.svg" alt="JardTV Emblem" width="160" />
-</p>
+&nbsp;
+
+![JardTV Emblem](assets/emblem.svg)
+
+&nbsp;
 
 &nbsp;
 
 <h1 style="text-align: center;">JardTV</h1>
 
 <p style="text-align: center;">Clean TV. Zero ads. Reclaim RAM. Keep Play Store.</p>
+
+<p style="text-align: center;"><a target="_blank" rel="noopener noreferrer nofollow" class="text-accent hover:text-accent-hover cursor-pointer" href="https://t.me/jaheen_builds/2">Telegram</a></p>
 
 ## What it is?
 
@@ -59,7 +63,7 @@ Double-click `scripts/jard-tv.bat` (launches `scripts/jard-tv.ps1` interactive T
    pkg install android-tools
    ```
 
-2. Put `jard-tv.sh`, `app-catalog.tsv`, and apk in the same folder.
+2. Put `jard-tv.sh` and apk in the same folder.
 
 3. Connect phone and TV to the same Wi-Fi and run:
 

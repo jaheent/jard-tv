@@ -14,22 +14,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -41,7 +44,7 @@ import com.jardtv.launcher.data.LauncherSnapshot
 import com.jardtv.launcher.data.UpdateInfo
 import com.jardtv.launcher.ui.components.AppActionOverlay
 import com.jardtv.launcher.ui.components.AppCard
-import com.jardtv.launcher.ui.components.FocusedAppHero
+import com.jardtv.launcher.ui.components.JardEmblemIcon
 import com.jardtv.launcher.ui.components.LauncherSettingsOverlay
 import com.jardtv.launcher.ui.components.RestoreUninstallOverlay
 import com.jardtv.launcher.ui.components.TopUtilityBar
@@ -54,7 +57,9 @@ fun HomeScreen(
     snapshot: LauncherSnapshot,
     theme: AmbientTheme,
     backgroundMotion: BackgroundMotion,
+    adBlockEnabled: Boolean,
     isForeground: Boolean,
+    homeVisitTick: Int,
     iconCache: IconCache,
     pendingUpdate: UpdateInfo?,
     updateProgress: Int?,
@@ -69,6 +74,7 @@ fun HomeScreen(
     onUnhideApp: (String) -> Unit,
     onSelectTheme: (AmbientTheme) -> Unit,
     onSelectMotion: (BackgroundMotion) -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: (UpdateInfo) -> Unit,
     onDismissUpdate: (UpdateInfo) -> Unit,
@@ -80,7 +86,7 @@ fun HomeScreen(
     var showRestoreOverlay by remember { mutableStateOf(false) }
     var actionTargetApp by remember { mutableStateOf<LaunchableApp?>(null) }
     var focusedApp by remember { mutableStateOf<LaunchableApp?>(snapshot.dockApps.firstOrNull()) }
-    var focusedFraction by remember { mutableStateOf(0.18f) }
+    var focusedFraction by remember { mutableFloatStateOf(0.25f) }
 
     val firstDockFocus = remember { FocusRequester() }
     val firstGridFocus = remember { FocusRequester() }
@@ -106,6 +112,30 @@ fun HomeScreen(
         snapshot.dockApps.map { it.packageName }.toSet()
     }
 
+    // Frame-driven Splash Reveal (~560ms) immune to TV animator_duration_scale = 0.0
+    var entranceElapsedMs by remember { mutableFloatStateOf(560f) }
+    LaunchedEffect(homeVisitTick) {
+        if (homeVisitTick <= 0) return@LaunchedEffect
+        entranceElapsedMs = 0f
+        var startMs = 0L
+        while (entranceElapsedMs < 560f) {
+            withFrameMillis { now ->
+                if (startMs == 0L) startMs = now
+                entranceElapsedMs = (now - startMs).toFloat().coerceAtMost(560f)
+            }
+        }
+    }
+
+    val splashAlpha = when {
+        entranceElapsedMs < 220f -> (entranceElapsedMs / 220f).coerceIn(0f, 1f)
+        entranceElapsedMs < 380f -> 1f
+        entranceElapsedMs < 480f -> (1f - (entranceElapsedMs - 380f) / 100f).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val splashScale = 0.90f + 0.10f * (entranceElapsedMs / 260f).coerceIn(0f, 1f)
+    val contentProgress = ((entranceElapsedMs - 340f) / 220f).coerceIn(0f, 1f)
+    val contentAlpha = 1f - (1f - contentProgress) * (1f - contentProgress) * (1f - contentProgress)
+
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBackdrop(
             theme = theme,
@@ -117,7 +147,11 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 36.dp, vertical = 24.dp)
+                .graphicsLayer {
+                    alpha = contentAlpha
+                    translationY = (1f - contentAlpha) * 18f
+                }
+                .padding(horizontal = 36.dp, vertical = 22.dp)
         ) {
             TopUtilityBar(
                 theme = theme,
@@ -125,93 +159,69 @@ fun HomeScreen(
                 playStoreAvailable = snapshot.playStoreAvailable,
                 onOpenPlayStore = onOpenPlayStore,
                 onOpenSettings = onOpenSettings,
-                onOpenThemeOptions = { showThemeOverlay = true }
+                onOpenLauncherSettings = { showThemeOverlay = true }
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             if (!showAllApps) {
-                FocusedAppHero(
-                    focusedApp = focusedApp ?: snapshot.dockApps.firstOrNull(),
-                    theme = theme,
-                    isPinned = focusedApp?.packageName in dockPackageSet
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Centered 2x3 Dock Grid matching sketch
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Your Apps",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFCBD5E1)
-                    )
-                    Text(
-                        text = "${snapshot.dockApps.size} in dock",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF64748B)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (snapshot.dockApps.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(128.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
+                    if (snapshot.dockApps.isEmpty()) {
                         Text(
-                            text = "No apps pinned yet. Open All Apps below to pin your favorites.",
+                            text = "No apps pinned yet. Open Apps below to pin your favorites.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFF94A3B8)
                         )
-                    }
-                } else {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        itemsIndexed(
-                            items = snapshot.dockApps,
-                            key = { _, app -> app.packageName }
-                        ) { index, app ->
-                            AppCard(
-                                app = app,
-                                theme = theme,
-                                iconCache = iconCache,
-                                cardWidth = 156.dp,
-                                cardHeight = 88.dp,
-                                onClick = { onLaunchApp(app) },
-                                onMenuAction = { actionTargetApp = app },
-                                onFocused = {
-                                    focusedApp = app
-                                    val denom = (snapshot.dockApps.size - 1).coerceAtLeast(1)
-                                    focusedFraction = 0.14f + (index.toFloat() / denom) * 0.72f
-                                },
-                                modifier = if (index == 0) {
-                                    Modifier.focusRequester(firstDockFocus)
-                                } else {
-                                    Modifier
-                                }
-                            )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.widthIn(max = 690.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            itemsIndexed(
+                                items = snapshot.dockApps,
+                                key = { _, app -> app.packageName }
+                            ) { index, app ->
+                                AppCard(
+                                    app = app,
+                                    theme = theme,
+                                    iconCache = iconCache,
+                                    cardWidth = 196.dp,
+                                    cardHeight = 106.dp,
+                                    onClick = { onLaunchApp(app) },
+                                    onMenuAction = { actionTargetApp = app },
+                                    onFocused = {
+                                        focusedApp = app
+                                        val col = index % 3
+                                        focusedFraction = 0.22f + col * 0.28f
+                                    },
+                                    modifier = if (index == 0) {
+                                        Modifier.focusRequester(firstDockFocus)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
+                // Bottom center: subtle hint + [Apps] pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
                     UtilityPill(
-                        label = "All Apps (${snapshot.allApps.size})",
+                        label = "Apps (${snapshot.allApps.size})",
                         theme = theme,
                         onClick = { showAllApps = true }
                     )
@@ -235,7 +245,7 @@ fun HomeScreen(
                         )
                     }
                     UtilityPill(
-                        label = "Back to Dock",
+                        label = "Back",
                         theme = theme,
                         onClick = { showAllApps = false }
                     )
@@ -326,11 +336,13 @@ fun HomeScreen(
             LauncherSettingsOverlay(
                 currentTheme = theme,
                 currentMotion = backgroundMotion,
+                adBlockEnabled = adBlockEnabled,
                 hiddenApps = snapshot.hiddenApps,
                 deviceStats = snapshot.deviceStats,
                 updateStatusText = updateStatusText,
                 onSelectTheme = onSelectTheme,
                 onSelectMotion = onSelectMotion,
+                onToggleAdBlock = onToggleAdBlock,
                 onCheckUpdates = onCheckUpdates,
                 onUnhideApp = onUnhideApp,
                 onOpenRestoreOptions = {
@@ -371,6 +383,32 @@ fun HomeScreen(
                     onInstallNow = { onInstallUpdate(info) },
                     onLater = { onDismissUpdate(info) }
                 )
+            }
+        }
+
+        if (splashAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = splashAlpha
+                        scaleX = splashScale
+                        scaleY = splashScale
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    JardEmblemIcon(accent = theme.accent, sizeDp = 58.dp)
+                    Text(
+                        text = "JardTV",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF1F5F9)
+                    )
+                }
             }
         }
     }

@@ -9,21 +9,16 @@
         android:pathData="M0,0h108v108h-108z" />
     <path
         android:fillColor="#162235"
-        android:fillAlpha="0.65"
-        android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z" />
-    <!-- ج canopy -->
+        android:pathData="M14,14h80v80h-80z" />
     <path
         android:fillColor="#F1F5F9"
         android:pathData="M35,32 L73,32 L73,39 L53,51 L73,51 L73,57 L41,57 L41,51 L60,39 L35,39 Z" />
-    <!-- ج dot -->
     <path
         android:fillColor="#34D399"
-        android:pathData="M57,41.5 A3.5,3.5 0 1,0 57,48.5 A3.5,3.5 0 1,0 57,41.5 Z" />
-    <!-- ر -->
+        android:pathData="M57,41.5 A3.5,3.5 0 1,1 56.99,41.5 Z" />
     <path
         android:fillColor="#34D399"
         android:pathData="M67,61 L74,61 L74,66 C74,74 67,80 58,81 L58,74 C64,73 67,70 67,65 Z" />
-    <!-- د -->
     <path
         android:fillColor="#F1F5F9"
         android:pathData="M34,62 L47,62 L51,66 L51,78 L34,78 L34,72 L44,72 L44,68 L34,68 Z" />

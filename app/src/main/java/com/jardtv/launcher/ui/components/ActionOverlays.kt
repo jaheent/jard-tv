@@ -135,11 +135,13 @@ fun AppActionOverlay(
 fun LauncherSettingsOverlay(
     currentTheme: AmbientTheme,
     currentMotion: BackgroundMotion,
+    adBlockEnabled: Boolean,
     hiddenApps: List<LaunchableApp>,
     deviceStats: DeviceStats,
     updateStatusText: String,
     onSelectTheme: (AmbientTheme) -> Unit,
     onSelectMotion: (BackgroundMotion) -> Unit,
+    onToggleAdBlock: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onUnhideApp: (String) -> Unit,
     onOpenRestoreOptions: () -> Unit,
@@ -215,6 +217,24 @@ fun LauncherSettingsOverlay(
                         accent = currentTheme.accent,
                         swatchColor = null,
                         onClick = { onSelectMotion(mode) }
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "AdBlock (Private DNS • uBlock-style)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFCBD5E1)
+                    )
+                }
+                item {
+                    SelectionRow(
+                        label = if (adBlockEnabled) "System AdBlock DNS: On (dns.adguard-dns.com)" else "System AdBlock DNS: Off",
+                        selected = adBlockEnabled,
+                        accent = currentTheme.accent,
+                        swatchColor = if (adBlockEnabled) Color(0xFF34D399) else Color(0xFF64748B),
+                        onClick = { onToggleAdBlock(!adBlockEnabled) }
                     )
                 }
 

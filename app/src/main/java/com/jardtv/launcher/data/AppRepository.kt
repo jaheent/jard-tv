@@ -163,6 +163,34 @@ class AppRepository(
         }.getOrDefault(false)
     }
 
+    /**
+     * Toggles Android Private DNS ad-blocking (requires WRITE_SECURE_SETTINGS via ADB).
+     */
+    fun applyAdBlockDns(enabled: Boolean): Boolean {
+        return runCatching {
+            val resolver = context.contentResolver
+            if (enabled) {
+                Settings.Global.putString(resolver, "private_dns_mode", "hostname")
+                Settings.Global.putString(resolver, "private_dns_specifier", ADBLOCK_DNS_HOST)
+            } else {
+                Settings.Global.putString(resolver, "private_dns_mode", "opportunistic")
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openNetworkSettings(): Boolean {
+        val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrElse { openTvSettings() }
+    }
+
+    companion object {
+        const val ADBLOCK_DNS_HOST = "dns.adguard-dns.com"
+    }
+
     private fun readNetworkStatus(): NetworkStatus {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return NetworkStatus.OFFLINE

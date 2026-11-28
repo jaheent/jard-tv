@@ -199,6 +199,12 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putString(KEY_DISMISSED_VERSION, version).apply()
     }
 
+    fun isAdBlockEnabled(): Boolean = prefs.getBoolean(KEY_ADBLOCK_ENABLED, true)
+
+    fun setAdBlockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ADBLOCK_ENABLED, enabled).apply()
+    }
+
     private fun saveDockOrderOnly(dockOrder: List<String>) {
         val array = JSONArray()
         dockOrder.forEach { array.put(it) }
@@ -218,5 +224,6 @@ class LauncherPrefs(context: Context) {
         const val KEY_BG_MOTION = "bg_motion"
         const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         const val KEY_DISMISSED_VERSION = "dismissed_version"
+        const val KEY_ADBLOCK_ENABLED = "adblock_enabled"
     }
 }

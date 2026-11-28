@@ -6,7 +6,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-CATALOG_FILE="$SCRIPT_DIR/app-catalog.tsv"
 LAUNCHER_PKG="com.jardtv.launcher"
 LAUNCHER_ACTIVITY="$LAUNCHER_PKG/.MainActivity"
 
@@ -15,8 +14,10 @@ PROTECTED_REGEX='^(com\.android\.vending|com\.google\.android\.gms|com\.google\.
 
 BALANCED_DISABLE_PKGS=(
   "com.google.android.apps.tv.launcherx"
+  "com.google.android.tvlauncher"
   "com.google.android.tvrecommendations"
   "com.google.android.backdrop"
+  "com.google.android.apps.tv.dreamx"
   "com.google.android.videos"
   "com.google.android.youtube.tvmusic"
   "com.google.android.play.games"
@@ -31,6 +32,22 @@ BALANCED_DISABLE_PKGS=(
   "com.android.healthconnect.controller"
   "com.android.health.connect.backuprestore"
   "com.android.wallpaperbackup"
+  "com.android.sharedstoragebackup"
+  "com.android.cts.ctsshim"
+  "com.android.cts.priv.ctsshim"
+  "com.android.sdksandbox"
+  "com.android.rkpdapp"
+  "com.android.managedprovisioning"
+  "com.android.companiondevicemanager"
+  "com.android.htmlviewer"
+  "com.android.statementservice"
+  "com.google.android.tv.dfuservice"
+  "com.realtek.media.notification"
+  "com.realtek.retailmode"
+  "com.realtek.service.agent"
+  "com.realtek.leanbacklauncher.partnercustomizer"
+  "com.vewd.core.service"
+  "tv.anoki.acr.anokiacroptin"
 )
 
 ASSISTANT_PKGS=("com.google.android.katniss")
@@ -72,6 +89,7 @@ Usage:
   ./scripts/jard-tv.sh                                   Start interactive guided TUI tour
   ./scripts/jard-tv.sh --mock                            Preview TUI tour with simulated RMI41F packages
   ./scripts/jard-tv.sh tui                               Start interactive guided TUI tour
+  ./scripts/jard-tv.sh upgrade [--apk PATH] [ip[:port]]  Upgrade JardTV using local APK only
   ./scripts/jard-tv.sh inspect [ip[:port]]               Dump RAM, /data, and package list
   ./scripts/jard-tv.sh apply [options] [ip[:port]]       Non-interactive detox + APK install
   ./scripts/jard-tv.sh restore [options] [ip[:port]]     Re-enable disabled packages
@@ -173,7 +191,6 @@ find_local_apk() {
 }
 
 load_catalog() {
-  [[ -f "$CATALOG_FILE" ]] || die "Missing offline app catalog: $CATALOG_FILE"
   local pkg name group def note
   while IFS=$'\t' read -r pkg name group def note; do
     [[ -z "$pkg" || "$pkg" == \#* ]] && continue
@@ -181,7 +198,65 @@ load_catalog() {
     CAT_GROUP["$pkg"]="$group"
     CAT_DEFAULT["$pkg"]="$def"
     CAT_NOTE["$pkg"]="$note"
-  done < "$CATALOG_FILE"
+  done <<'CATALOG_EOF'
+com.google.android.apps.tv.launcherx	Google TV Home (Stock)	STOCK_HOME	1	Removes stock feed & ~198 MB RAM
+com.google.android.tvlauncher	Android TV Home (Stock)	STOCK_HOME	1	Stock Android TV launcher
+com.mitv.tvhome	Xiaomi PatchWall Launcher	STOCK_HOME	1	OEM stock launcher
+com.tcl.launcher	TCL TV Launcher	STOCK_HOME	1	OEM stock launcher
+com.hisense.tv.launcher	Hisense VIDAA/TV Launcher	STOCK_HOME	1	OEM stock launcher
+com.sony.dtv.homelauncher	Sony Bravia Home Launcher	STOCK_HOME	1	OEM stock launcher
+com.detoxtv.launcher	DetoxTV (Previous Build)	STOCK_HOME	1	Earlier JardTV package ID
+site.navatv.launcher	NavaTV Launcher (Previous)	STOCK_HOME	1	Old third-party launcher
+com.ansub.tvhome	Ansub TV Home (Previous)	STOCK_HOME	1	Old third-party launcher
+com.google.android.tvrecommendations	Google TV Recommendations	AD_TELEMETRY	1	Removes home ad feeds
+com.android.adservices.api	Android AdServices API	AD_TELEMETRY	1	Ad targeting service
+com.android.ondevicepersonalization.services	On-Device Ad Personalization	AD_TELEMETRY	1	Ad profiling service
+com.android.federatedcompute.services	Federated Compute Telemetry	AD_TELEMETRY	1	Background ML telemetry
+com.google.android.feedback	Google Feedback Agent	AD_TELEMETRY	1	Crash & feedback uploader
+com.google.android.partnersetup	Google Partner Setup	AD_TELEMETRY	1	OEM promo setup helper
+com.google.android.tungsten.setupwraith	Google TV Setup Wraith	AD_TELEMETRY	1	Post-setup promo wizard
+tv.anoki.acr.anokiacroptin	Anoki ACR Tracking	AD_TELEMETRY	1	Automatic content recognition
+com.realtek.service.agent	Realtek Service Agent	AD_TELEMETRY	1	OEM telemetry agent
+com.realtek.leanbacklauncher.partnercustomizer	Realtek Launcher Customizer	AD_TELEMETRY	1	Stock launcher promo hook
+com.realtek.retailmode	Realtek Retail Demo Mode	AD_TELEMETRY	1	Store demo service
+com.google.android.backdrop	Google Ambient Screensaver	GOOGLE_BLOAT	1	Background slideshow service
+com.google.android.apps.tv.dreamx	Google TV Dream Ambient	GOOGLE_BLOAT	1	Ambient screen daemon
+com.android.dreams.basic	Basic Daydream Screensaver	GOOGLE_BLOAT	1	Unused screensaver
+com.google.android.videos	Google Play Movies & TV	GOOGLE_BLOAT	1	Legacy store bloat
+com.google.android.youtube.tvmusic	YouTube Music (Preinstall)	GOOGLE_BLOAT	1	Unused music stub
+com.google.android.play.games	Google Play Games	GOOGLE_BLOAT	1	Unused gaming service
+com.google.android.marvin.talkback	Android Accessibility TalkBack	GOOGLE_BLOAT	1	Unused screen reader
+com.android.healthconnect.controller	Health Connect Controller	GOOGLE_BLOAT	1	Phone-only health service
+com.android.health.connect.backuprestore	Health Connect Backup	GOOGLE_BLOAT	1	Phone-only backup service
+com.android.wallpaperbackup	Wallpaper Backup Service	GOOGLE_BLOAT	1	Unused on Android TV
+com.android.sharedstoragebackup	Shared Storage Backup	GOOGLE_BLOAT	1	Unused backup agent
+com.android.cts.ctsshim	Android CTS Shim	GOOGLE_BLOAT	1	Compatibility test stub
+com.android.cts.priv.ctsshim	Android CTS Priv Shim	GOOGLE_BLOAT	1	Compatibility test stub
+com.android.sdksandbox	Android SDK Sandbox	GOOGLE_BLOAT	1	Ad/SDK sandbox process
+com.android.rkpdapp	Remote Key Provisioning	GOOGLE_BLOAT	1	Background provisioning agent
+com.android.managedprovisioning	Managed Provisioning	GOOGLE_BLOAT	1	Enterprise setup wizard
+com.android.companiondevicemanager	Companion Device Manager	GOOGLE_BLOAT	1	Phone pairing helper
+com.android.htmlviewer	Android HTML Viewer	GOOGLE_BLOAT	1	Legacy offline viewer
+com.android.statementservice	Intent Filter Verification	GOOGLE_BLOAT	1	App link verifier
+com.vewd.core.service	Vewd Core Service	OEM_BLOAT	1	OEM web runtime bloat
+com.google.android.tv.dfuservice	TV DFU Firmware Service	OEM_BLOAT	1	Accessory DFU helper
+com.realtek.media.notification	Realtek Media Notification	OEM_BLOAT	1	USB toast helper
+com.amazon.amazonvideo.livingroom	Amazon Prime Video	PREINSTALL	0	Preinstalled streaming app
+com.netflix.ninja	Netflix	PREINSTALL	0	Preinstalled streaming app
+com.netflix.tokenmanager	Netflix Token Manager	PREINSTALL	0	Netflix preinstall helper
+com.google.android.youtube.tv	YouTube for TV	PREINSTALL	0	Preinstalled streaming app
+com.rtk.mediabrowser	Realtek Media Player	PREINSTALL	0	OEM USB media browser
+com.realtek.menu	Realtek System Menu App	PREINSTALL	0	OEM utility icon
+com.realtek.miracast	Mirror to Display (Miracast)	PREINSTALL	0	Screen mirroring app
+com.google.android.katniss	Google Assistant (Voice)	OPTIONAL	0	Saves ~55 MB RAM (disables mic)
+com.google.android.apps.mediashell	Chromecast Built-In	OPTIONAL	0	Saves ~52 MB RAM (disables cast)
+com.google.android.tts	Google Text-to-Speech	OPTIONAL	0	Speech synthesis engine
+in.startv.hotstar	JioHotstar	USER	0	Installed streaming app
+com.sonyliv	SonyLIV	USER	0	Installed streaming app
+com.graymatrix.did	Zee5	USER	0	Installed streaming app
+com.mxtech.videoplayer.television	MX Player TV	USER	0	Installed video player
+org.videolan.vlc	VLC Media Player	USER	0	Installed media player
+CATALOG_EOF
 }
 
 humanize_pkg() {
@@ -414,6 +489,9 @@ apply_selected_packages() {
   if [[ -n "$apk_path" && -f "$apk_path" ]]; then
     log "Installing $apk_path..."
     adb_s install -r "$apk_path"
+    adb_s shell pm grant "$LAUNCHER_PKG" android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
+    adb_s shell settings put global private_dns_mode hostname >/dev/null 2>&1 || true
+    adb_s shell settings put global private_dns_specifier dns.adguard-dns.com >/dev/null 2>&1 || true
     log "Assigning HOME launcher to $LAUNCHER_PKG (SDK $TV_SDK)..."
     set_home_launcher
     log "Launching $LAUNCHER_ACTIVITY to verify startup..."
@@ -437,7 +515,7 @@ apply_selected_packages() {
       continue
     fi
     if grep -qxF "$pkg" <<< "$user_pkgs"; then
-      if [[ "${CAT_GROUP[$pkg]:-}" == "OLD_LAUNCHER" && "$holders" != *"$LAUNCHER_PKG"* ]]; then
+      if [[ "${CAT_GROUP[$pkg]:-}" == "STOCK_HOME" && "$holders" != *"$LAUNCHER_PKG"* ]]; then
         log "SKIP old launcher $pkg because $LAUNCHER_PKG is not active HOME."
         continue
       fi
@@ -553,6 +631,8 @@ cmd_restore() {
     fi
   fi
 
+  adb_s shell settings put global private_dns_mode opportunistic >/dev/null 2>&1 || true
+
   if [[ "$uninstall_self" -eq 1 ]]; then
     log "Uninstalling $LAUNCHER_PKG..."
     adb_s uninstall "$LAUNCHER_PKG" >/dev/null 2>&1 || adb_s shell pm uninstall --user 0 "$LAUNCHER_PKG" || true
@@ -649,7 +729,7 @@ tui_interactive_checklist() {
     [[ "$pkg" =~ $PROTECTED_REGEX ]] && continue
     if [[ -n "${DISCOVERED_HOME_PKGS[$pkg]:-}" && -z "${CAT_NAME[$pkg]:-}" ]]; then
       CAT_NAME["$pkg"]="$(humanize_pkg "$pkg")"
-      CAT_GROUP["$pkg"]="OLD_LAUNCHER"
+      CAT_GROUP["$pkg"]="STOCK_HOME"
       CAT_DEFAULT["$pkg"]=1
       CAT_NOTE["$pkg"]="Detected HOME launcher"
     fi
@@ -678,6 +758,8 @@ tui_interactive_checklist() {
     )
   fi
 
+  local -a categories=("ALL" "STOCK_HOME" "AD_TELEMETRY" "GOOGLE_BLOAT" "OEM_BLOAT" "PREINSTALL" "OPTIONAL" "USER")
+  local cat_idx=0
   local show_advanced=0
   local cursor=0
   local scroll=0
@@ -690,19 +772,26 @@ tui_interactive_checklist() {
   tput civis 2>/dev/null || true
 
   while true; do
-    local -a active_list=("${curated_pkgs[@]}")
-    if [[ "$show_advanced" -eq 1 ]]; then
+    local active_cat="${categories[$cat_idx]}"
+    local -a active_list=()
+    local p
+    for p in "${curated_pkgs[@]}"; do
+      local grp="${CAT_GROUP[$p]:-USER}"
+      if [[ "$active_cat" == "ALL" || "$grp" == "$active_cat" ]]; then
+        active_list+=("$p")
+      fi
+    done
+    if [[ "$show_advanced" -eq 1 && "$active_cat" == "ALL" ]]; then
       active_list+=("${advanced_pkgs[@]}")
     fi
     local total="${#active_list[@]}"
-    (( total == 0 )) && break
-    (( cursor >= total )) && cursor=$((total - 1))
+    (( cursor >= total )) && cursor=$((total > 0 ? total - 1 : 0))
     (( cursor < 0 )) && cursor=0
     (( cursor < scroll )) && scroll="$cursor"
     (( cursor >= scroll + view_rows )) && scroll=$((cursor - view_rows + 1))
 
     local selected_count=0
-    for p in "${active_list[@]}"; do
+    for p in "${curated_pkgs[@]}" "${advanced_pkgs[@]}"; do
       [[ "${CHECKED[$p]:-0}" == "1" ]] && selected_count=$((selected_count + 1))
     done
 
@@ -710,38 +799,42 @@ tui_interactive_checklist() {
     printf '=============================================================================\n'
     printf '  JardTV Dynamic Checklist — %s %s (SDK %d | %s | %d MiB RAM | %s)\n' \
       "$TV_MANUFACTURER" "$TV_MODEL" "$TV_SDK" "$TV_ABILIST" "$((TV_MEM_TOTAL_KB / 1024))" "$TV_PRESET_LABEL"
-    printf '  Selected: %d  |  /data free: %d MB  |  Manual Override: %s\n' \
-      "$selected_count" "$((TV_DATA_AVAIL_KB / 1024))" "$([[ "$show_advanced" -eq 1 ]] && echo ON || echo OFF)"
+    printf '  Selected: %d  |  Filter: %s  |  /data free: %d MB  |  Override: %s\n' \
+      "$selected_count" "$active_cat" "$((TV_DATA_AVAIL_KB / 1024))" "$([[ "$show_advanced" -eq 1 ]] && echo ON || echo OFF)"
     printf '=============================================================================\n'
-    printf '  [Up/Down or j/k] Move   [Space] Toggle   [a] Manual Override (%d sys)\n' "${#advanced_pkgs[@]}"
-    printf '  [r] Reset Preset        [Enter] Continue [q] Cancel\n'
+    printf '  [Up/Down] Move   [Space] Toggle   [c] Category Filter   [a] Override (%d sys)\n' "${#advanced_pkgs[@]}"
+    printf '  [r] Reset Preset [Enter] Continue [q] Cancel\n'
     printf -- '-----------------------------------------------------------------------------\n'
 
     local end=$((scroll + view_rows))
     (( end > total )) && end="$total"
-    local idx
-    for (( idx = scroll; idx < end; idx++ )); do
-      local p="${active_list[$idx]}"
-      local mark="[ ]"
-      [[ "${CHECKED[$p]:-0}" == "1" ]] && mark="[x]"
-      local pointer="  "
-      [[ "$idx" -eq "$cursor" ]] && pointer="> "
-      local tag="${CAT_GROUP[$p]:-}"
-      if [[ -z "$tag" ]]; then
-        if grep -qxF "$p" <<< "$user_pkgs"; then tag="USER"; else tag="ADVANCED"; fi
-      fi
-      local name
-      name="$(humanize_pkg "$p")"
-      local note="${CAT_NOTE[$p]:-$p}"
-      local ram="${PKG_RAM_MB[$p]:-0}"
-      if (( ram > 0 )); then
-        note="[${ram} MB] $note"
-      fi
-      printf '%s%s [%-12s] %-30.30s  %s\n' "$pointer" "$mark" "$tag" "$name" "$note"
-    done
+    if (( total == 0 )); then
+      printf '  (No installed apps in category %s — press [c] to switch filter)\n' "$active_cat"
+    else
+      local idx
+      for (( idx = scroll; idx < end; idx++ )); do
+        local p="${active_list[$idx]}"
+        local mark="[ ]"
+        [[ "${CHECKED[$p]:-0}" == "1" ]] && mark="[x]"
+        local pointer="  "
+        [[ "$idx" -eq "$cursor" ]] && pointer="> "
+        local tag="${CAT_GROUP[$p]:-}"
+        if [[ -z "$tag" ]]; then
+          if grep -qxF "$p" <<< "$user_pkgs"; then tag="USER"; else tag="ADVANCED"; fi
+        fi
+        local name
+        name="$(humanize_pkg "$p")"
+        local note="${CAT_NOTE[$p]:-$p}"
+        local ram="${PKG_RAM_MB[$p]:-0}"
+        if (( ram > 0 )); then
+          note="[${ram} MB] $note"
+        fi
+        printf '%s%s [%-12s] %-30.30s  %s\n' "$pointer" "$mark" "$tag" "$name" "$note"
+      done
+    fi
     printf -- '-----------------------------------------------------------------------------\n'
-    printf '  Showing %d-%d of %d (Protected OS apps & Play Store are locked safe)\n' \
-      "$((scroll + 1))" "$end" "$total"
+    printf '  Showing %d-%d of %d (Play Store, GMS, Settings, HDMI Inputs locked safe)\n' \
+      "$((total > 0 ? scroll + 1 : 0))" "$end" "$total"
 
     local key=""
     IFS= read -rsn1 key || true
@@ -757,12 +850,19 @@ tui_interactive_checklist() {
         k|K) cursor=$((cursor - 1)) ;;
         j|J) cursor=$((cursor + 1)) ;;
         " ")
-          local cur_pkg="${active_list[$cursor]}"
-          if [[ "${CHECKED[$cur_pkg]:-0}" == "1" ]]; then
-            CHECKED["$cur_pkg"]=0
-          else
-            CHECKED["$cur_pkg"]=1
+          if (( total > 0 )); then
+            local cur_pkg="${active_list[$cursor]}"
+            if [[ "${CHECKED[$cur_pkg]:-0}" == "1" ]]; then
+              CHECKED["$cur_pkg"]=0
+            else
+              CHECKED["$cur_pkg"]=1
+            fi
           fi
+          ;;
+        c|C)
+          cat_idx=$(( (cat_idx + 1) % ${#categories[@]} ))
+          cursor=0
+          scroll=0
           ;;
         a|A)
           show_advanced=$((1 - show_advanced))
@@ -777,7 +877,7 @@ tui_interactive_checklist() {
           ;;
         "")
           TUI_SELECTED_PKGS=()
-          for p in "${active_list[@]}"; do
+          for p in "${curated_pkgs[@]}" "${advanced_pkgs[@]}"; do
             [[ "${CHECKED[$p]:-0}" == "1" ]] && TUI_SELECTED_PKGS+=("$p")
           done
           return 0
@@ -787,17 +887,59 @@ tui_interactive_checklist() {
   done
 }
 
+cmd_upgrade() {
+  local apk_path="" target=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --apk) apk_path="${2:-}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) target="$1"; shift ;;
+    esac
+  done
+
+  if [[ "$MOCK_MODE" -eq 1 ]]; then
+    ADB_SERIAL="192.168.1.50:5555 (MOCK RMI41F)"
+    scan_tv_profile
+  else
+    connect_target "$target"
+    scan_tv_profile
+  fi
+
+  if [[ -z "$apk_path" ]]; then
+    apk_path="$(find_local_apk || true)"
+  fi
+  if [[ -z "$apk_path" || ! -f "$apk_path" ]]; then
+    read -r -p "Enter path to JardTV APK beside script: " apk_path
+  fi
+  [[ -n "$apk_path" && -f "$apk_path" ]] || die "APK not found: ${apk_path:-<empty>}"
+
+  if [[ "$MOCK_MODE" -eq 1 ]]; then
+    log "[MOCK] Would upgrade $LAUNCHER_PKG on $ADB_SERIAL using $apk_path and relaunch."
+    return 0
+  fi
+
+  local cur_ver
+  cur_ver="$(adb_s shell "dumpsys package $LAUNCHER_PKG 2>/dev/null | grep -m1 versionName | awk -F= '{print \$2}'" | tr -d '\r')"
+  log "Current TV version: ${cur_ver:-not installed}"
+  log "Upgrading $LAUNCHER_PKG from $apk_path (keeps Dock, themes, and detox settings)..."
+  adb_s install -r "$apk_path"
+  set_home_launcher
+  adb_s shell am start -W -n "$LAUNCHER_ACTIVITY"
+  log "Upgrade complete!"
+}
+
 cmd_tui() {
   require_adb
-  clear || true
+  clear_screen
   cat <<'EOF'
 ====================================================================
   JardTV — Offline Android TV Detox & Launcher Wizard (Linux/macOS)
 ====================================================================
   1) Start Guided Detox Tour (ADB Connect -> App Checklist -> Install)
-  2) Undo / Restore Previously Disabled TV Packages
-  3) Inspect TV Baseline (RAM, Storage, Package Dump)
-  4) Quit
+  2) Upgrade JardTV Only (Sideload Local Side-by-Side APK)
+  3) Undo / Restore Previously Disabled TV Packages
+  4) Inspect TV Baseline (RAM, Storage, Package Dump)
+  5) Quit
 EOF
   echo ""
   read -r -p "Choose an option [1]: " choice
@@ -840,6 +982,17 @@ EOF
       ;;
     2)
       tui_guided_connect
+      local up_apk
+      up_apk="$(find_local_apk || true)"
+      if [[ -n "$up_apk" ]]; then
+        echo "  Detected APK: $up_apk"
+      else
+        read -r -p "  Enter path to JardTV APK: " up_apk
+      fi
+      cmd_upgrade --apk "$up_apk" "$ADB_SERIAL"
+      ;;
+    3)
+      tui_guided_connect
       read -r -p "Also restore Google TV Home as default launcher? [Y/n]: " rg
       rg="${rg:-Y}"
       read -r -p "Also uninstall JardTV ($LAUNCHER_PKG)? [y/N]: " uj
@@ -848,11 +1001,11 @@ EOF
       [[ "$uj" =~ ^[Yy]$ ]] && r_args+=(--uninstall-jardtv)
       cmd_restore "${r_args[@]}" "$ADB_SERIAL"
       ;;
-    3)
+    4)
       tui_guided_connect
       cmd_inspect "$ADB_SERIAL"
       ;;
-    4)
+    5)
       exit 0
       ;;
     *)
@@ -870,6 +1023,7 @@ main() {
   shift || true
   case "$subcmd" in
     tui) cmd_tui "$@" ;;
+    upgrade) cmd_upgrade "$@" ;;
     inspect) cmd_inspect "$@" ;;
     apply) cmd_apply "$@" ;;
     restore) cmd_restore "$@" ;;

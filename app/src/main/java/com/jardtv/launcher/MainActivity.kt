@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
@@ -48,7 +49,9 @@ class MainActivity : ComponentActivity() {
     )
     private var activeTheme by mutableStateOf(AmbientThemes.Obsidian)
     private var activeMotion by mutableStateOf(BackgroundMotion.GLOW_DRIFT)
+    private var adBlockEnabled by mutableStateOf(true)
     private var isForeground by mutableStateOf(true)
+    private var homeVisitTick by mutableIntStateOf(0)
     private var pendingUpdate by mutableStateOf<UpdateInfo?>(null)
     private var updateProgress by mutableStateOf<Int?>(null)
     private var updateStatusText by mutableStateOf(
@@ -76,6 +79,8 @@ class MainActivity : ComponentActivity() {
 
         activeTheme = AmbientThemes.byId(prefs.getThemeId())
         activeMotion = BackgroundMotion.byId(prefs.getBackgroundMotionId())
+        adBlockEnabled = prefs.isAdBlockEnabled()
+        repository.applyAdBlockDns(adBlockEnabled)
 
         setContent {
             JardTheme(ambientTheme = activeTheme) {
@@ -83,7 +88,9 @@ class MainActivity : ComponentActivity() {
                     snapshot = snapshot,
                     theme = activeTheme,
                     backgroundMotion = activeMotion,
+                    adBlockEnabled = adBlockEnabled,
                     isForeground = isForeground,
+                    homeVisitTick = homeVisitTick,
                     iconCache = iconCache,
                     pendingUpdate = pendingUpdate,
                     updateProgress = updateProgress,
@@ -132,6 +139,16 @@ class MainActivity : ComponentActivity() {
                         activeMotion = chosen
                         prefs.setBackgroundMotionId(chosen.id)
                     },
+                    onToggleAdBlock = { enabled ->
+                        adBlockEnabled = enabled
+                        prefs.setAdBlockEnabled(enabled)
+                        if (repository.applyAdBlockDns(enabled)) {
+                            showToast(if (enabled) "AdBlock DNS enabled" else "AdBlock DNS disabled")
+                        } else {
+                            showToast("Set Private DNS to ${AppRepository.ADBLOCK_DNS_HOST} in Network Settings")
+                            repository.openNetworkSettings()
+                        }
+                    },
                     onCheckUpdates = { runUpdateCheck(manual = true) },
                     onInstallUpdate = { info -> startUpdateInstall(info) },
                     onDismissUpdate = { info ->
@@ -173,6 +190,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isForeground = true
+        homeVisitTick++
     }
 
     override fun onPause() {
