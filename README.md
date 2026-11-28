@@ -1,12 +1,4 @@
-&nbsp;
-
-&nbsp;
-
 ![JardTV Emblem](assets/emblem.svg)
-
-&nbsp;
-
-&nbsp;
 
 <h1 style="text-align: center;">JardTV</h1>
 
